@@ -47,6 +47,7 @@ export const generateFootprintTsx = (
   const pcbNoteLines = su(circuitJson).pcb_note_line.list()
   const pcbNoteDimensions = su(circuitJson).pcb_note_dimension.list()
   const courtyardOutlines = su(circuitJson).pcb_courtyard_outline.list()
+  const courtyardRects = su(circuitJson).pcb_courtyard_rect.list()
 
   const elementStrings: string[] = []
 
@@ -113,7 +114,7 @@ export const generateFootprintTsx = (
   for (const smtPad of smtPads) {
     if (smtPad.shape === "circle") {
       elementStrings.push(
-        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} pcbX="${mmStr(smtPad.x)}" pcbY="${mmStr(smtPad.y)}" radius="${mmStr(smtPad.radius)}" shape="circle" />`,
+        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} pcbX="${mmStr(smtPad.x)}" pcbY="${mmStr(smtPad.y)}" radius="${mmStr(smtPad.radius)}" shape="circle"${getLayerAttr(smtPad.layer)} />`,
       )
     } else if (smtPad.shape === "rect") {
       const cornerRadius =
@@ -123,18 +124,32 @@ export const generateFootprintTsx = (
           ? ` cornerRadius="${mmStr(cornerRadius)}"`
           : ""
       elementStrings.push(
-        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} pcbX="${mmStr(smtPad.x)}" pcbY="${mmStr(smtPad.y)}" width="${mmStr(smtPad.width)}" height="${mmStr(smtPad.height)}"${cornerRadiusAttr} shape="rect" />`,
+        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} pcbX="${mmStr(smtPad.x)}" pcbY="${mmStr(smtPad.y)}" width="${mmStr(smtPad.width)}" height="${mmStr(smtPad.height)}"${cornerRadiusAttr} shape="rect"${getLayerAttr(smtPad.layer)} />`,
+      )
+    } else if (smtPad.shape === "rotated_rect") {
+      const cornerRadius =
+        smtPad.corner_radius ?? smtPad.rect_border_radius ?? undefined
+      const cornerRadiusAttr =
+        cornerRadius !== undefined
+          ? ` cornerRadius="${mmStr(cornerRadius)}"`
+          : ""
+      elementStrings.push(
+        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} pcbX="${mmStr(smtPad.x)}" pcbY="${mmStr(smtPad.y)}" width="${mmStr(smtPad.width)}" height="${mmStr(smtPad.height)}"${cornerRadiusAttr} ccwRotation={${smtPad.ccw_rotation}} shape="rotated_rect"${getLayerAttr(smtPad.layer)} />`,
       )
     } else if (smtPad.shape === "pill") {
       elementStrings.push(
-        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} pcbX="${mmStr(smtPad.x)}" pcbY="${mmStr(smtPad.y)}" width="${mmStr(smtPad.width)}" height="${mmStr(smtPad.height)}" radius="${mmStr(smtPad.radius)}" shape="pill" />`,
+        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} pcbX="${mmStr(smtPad.x)}" pcbY="${mmStr(smtPad.y)}" width="${mmStr(smtPad.width)}" height="${mmStr(smtPad.height)}" radius="${mmStr(smtPad.radius)}" shape="pill"${getLayerAttr(smtPad.layer)} />`,
+      )
+    } else if (smtPad.shape === "rotated_pill") {
+      elementStrings.push(
+        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} pcbX="${mmStr(smtPad.x)}" pcbY="${mmStr(smtPad.y)}" width="${mmStr(smtPad.width)}" height="${mmStr(smtPad.height)}" radius="${mmStr(smtPad.radius)}" ccwRotation={${smtPad.ccw_rotation}} shape="rotated_pill"${getLayerAttr(smtPad.layer)} />`,
       )
     } else if (smtPad.shape === "polygon") {
       const pointsStr = smtPad.points
         .map((p) => `{x: "${mmStr(p.x)}", y: "${mmStr(p.y)}"}`)
         .join(", ")
       elementStrings.push(
-        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} points={[${pointsStr}]} shape="polygon" />`,
+        `<smtpad portHints={${JSON.stringify(mapPortHints(smtPad.port_hints, options.portHintsMap))}} points={[${pointsStr}]} shape="polygon"${getLayerAttr(smtPad.layer)} />`,
       )
     }
   }
@@ -147,13 +162,13 @@ export const generateFootprintTsx = (
 
   for (const silkscreenPath of silkscreenPaths) {
     elementStrings.push(
-      `<silkscreenpath route={${JSON.stringify(silkscreenPath.route)}} />`,
+      `<silkscreenpath route={${JSON.stringify(silkscreenPath.route)}}${getLayerAttr(silkscreenPath.layer)} />`,
     )
   }
 
   for (const silkscreenCircle of silkscreenCircles) {
     elementStrings.push(
-      `<silkscreencircle pcbX="${mmStr(silkscreenCircle.center.x)}" pcbY="${mmStr(silkscreenCircle.center.y)}" radius="${mmStr(silkscreenCircle.radius)}" />`,
+      `<silkscreencircle pcbX="${mmStr(silkscreenCircle.center.x)}" pcbY="${mmStr(silkscreenCircle.center.y)}" radius="${mmStr(silkscreenCircle.radius)}"${getLayerAttr(silkscreenCircle.layer)} />`,
     )
   }
 
@@ -165,7 +180,7 @@ export const generateFootprintTsx = (
       silkscreenRect.has_stroke === false ? " hasStroke={false}" : ""
 
     elementStrings.push(
-      `<silkscreenrect pcbX="${mmStr(silkscreenRect.center.x)}" pcbY="${mmStr(silkscreenRect.center.y)}" width="${mmStr(silkscreenRect.width)}" height="${mmStr(silkscreenRect.height)}" strokeWidth="${mmStr(silkscreenRect.stroke_width)}"${filledAttr}${strokeAttr}${rotationAttr} />`,
+      `<silkscreenrect pcbX="${mmStr(silkscreenRect.center.x)}" pcbY="${mmStr(silkscreenRect.center.y)}" width="${mmStr(silkscreenRect.width)}" height="${mmStr(silkscreenRect.height)}" strokeWidth="${mmStr(silkscreenRect.stroke_width)}"${filledAttr}${strokeAttr}${rotationAttr}${getLayerAttr(silkscreenRect.layer)} />`,
     )
   }
 
@@ -179,7 +194,7 @@ export const generateFootprintTsx = (
     const rotationAttr = rotation ? ` pcbRotation="${rotation}deg"` : ""
 
     elementStrings.push(
-      `<silkscreentext text=${textValue} pcbX="${mmStr(silkscreenText.anchor_position.x)}" pcbY="${mmStr(silkscreenText.anchor_position.y)}" anchorAlignment="${silkscreenText.anchor_alignment}"${rotationAttr}${silkscreenText.font_size ? ` fontSize="${mmStr(silkscreenText.font_size)}"` : ""} />`,
+      `<silkscreentext text=${textValue} pcbX="${mmStr(silkscreenText.anchor_position.x)}" pcbY="${mmStr(silkscreenText.anchor_position.y)}" anchorAlignment="${silkscreenText.anchor_alignment}"${rotationAttr}${silkscreenText.font_size ? ` fontSize="${mmStr(silkscreenText.font_size)}"` : ""}${getLayerAttr(silkscreenText.layer)} />`,
     )
   }
 
@@ -247,7 +262,13 @@ export const generateFootprintTsx = (
 
   for (const courtyardOutline of courtyardOutlines) {
     elementStrings.push(
-      `<courtyardoutline outline={${JSON.stringify(courtyardOutline.outline)}} />`,
+      `<courtyardoutline outline={${JSON.stringify(courtyardOutline.outline)}}${getLayerAttr(courtyardOutline.layer)} />`,
+    )
+  }
+
+  for (const courtyardRect of courtyardRects) {
+    elementStrings.push(
+      `<courtyardrect pcbX="${mmStr(courtyardRect.center.x)}" pcbY="${mmStr(courtyardRect.center.y)}" width="${mmStr(courtyardRect.width)}" height="${mmStr(courtyardRect.height)}"${getRotationAttr(courtyardRect.ccw_rotation)}${getLayerAttr(courtyardRect.layer)} />`,
     )
   }
 
