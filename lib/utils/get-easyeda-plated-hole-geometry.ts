@@ -36,6 +36,43 @@ export const getEasyEdaPlatedHoleGeometry = (
     else holeHeightMm = holeLengthMm
   }
 
+  if (pad.shape === "POLYGON") {
+    if (!pad.points || pad.points.length < 3) {
+      throw new Error(`Polygon pad ${pad.number} is missing outline points`)
+    }
+    const centerXMm = mil2mm(pad.center.x)
+    const centerYMm = mil2mm(pad.center.y)
+    const polygonShape: "hole_with_polygon_pad" = "hole_with_polygon_pad"
+    const padOutline = pad.points.map((point) => ({
+      x: mil2mm(point.x) * 10 - centerXMm,
+      y: centerYMm - mil2mm(point.y) * 10,
+    }))
+    if (holeLengthMm > holeDiameterMm) {
+      const slotHoleShape: "pill" | "rotated_pill" = pad.rotation
+        ? "rotated_pill"
+        : "pill"
+      return {
+        shape: polygonShape,
+        hole_shape: slotHoleShape,
+        hole_width: holeWidthMm,
+        hole_height: holeHeightMm,
+        hole_offset_x: 0,
+        hole_offset_y: 0,
+        ...(pad.rotation ? { ccw_rotation: pad.rotation } : {}),
+        pad_outline: padOutline,
+      }
+    }
+    const circleHoleShape: "circle" = "circle"
+    return {
+      shape: polygonShape,
+      hole_shape: circleHoleShape,
+      hole_diameter: holeDiameterMm,
+      hole_offset_x: 0,
+      hole_offset_y: 0,
+      pad_outline: padOutline,
+    }
+  }
+
   if (pad.shape === "RECT") {
     return {
       shape: "rotated_pill_hole_with_rect_pad" as const,
