@@ -40,6 +40,7 @@ import type {
 } from "./schemas/package-detail-shape-schema"
 import { mil10ToMm } from "./utils/easyeda-unit-to-mm"
 import { convertEasyEdaNpthCutoutsToHoles } from "./utils/convert-easyeda-npth-cutouts-to-holes"
+import { createEasyEdaPcbSmtPad } from "./utils/create-easyeda-pcb-smt-pad"
 import { expandEasyEdaPathData } from "./utils/expand-easyeda-path-data"
 import {
   BEZIER_SUBDIVISION_LIMIT_MESSAGE,
@@ -624,58 +625,7 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
         }),
       )
     } else {
-      // Add pcb_smtpad
-      let soupShape: PcbSmtPad["shape"] | undefined
-      if (pad.shape === "RECT") {
-        soupShape = "rect"
-      } else if (pad.shape === "ELLIPSE") {
-        soupShape = "circle"
-      } else if (pad.shape === "OVAL") {
-        soupShape = "pill"
-      } else if (pad.shape === "POLYGON") {
-        soupShape = "polygon"
-      }
-      if (!soupShape) {
-        throw new Error(`unknown pad.shape: "${pad.shape}"`)
-      }
-
-      const rectSize = { width: mil2mm(pad.width), height: mil2mm(pad.height) }
-      if (pad.rotation === 90 || pad.rotation === 270) {
-        // Swap width and height
-        rectSize.width = mil2mm(pad.height)
-        rectSize.height = mil2mm(pad.width)
-      }
-      const parsedPcbSmtpad = pcb_smtpad.parse({
-        type: "pcb_smtpad",
-        pcb_smtpad_id: `pcb_smtpad_${index + 1}`,
-        shape: soupShape,
-        ...(soupShape !== "polygon" && {
-          x: mil2mm(pad.center.x),
-          y: mil2mm(pad.center.y),
-        }),
-        ...(soupShape === "rect"
-          ? rectSize
-          : soupShape === "pill"
-            ? {
-                ...rectSize,
-                radius: Math.min(rectSize.width, rectSize.height) / 2,
-              }
-            : soupShape === "polygon" && pad.points
-              ? {
-                  points: pad.points.map((p) => ({
-                    x: milx10(p.x),
-                    y: milx10(p.y),
-                  })),
-                }
-              : {
-                  radius: Math.min(mil2mm(pad.width), mil2mm(pad.height)) / 2,
-                }),
-        layer: "top",
-        port_hints: pcbPortHints,
-        pcb_component_id: "pcb_component_1",
-        pcb_port_id: `pcb_port_${index + 1}`,
-      } as PcbSmtPad)
-      circuitElements.push(parsedPcbSmtpad)
+      circuitElements.push(createEasyEdaPcbSmtPad({ index, pad, pcbPortHints }))
     }
   })
 
@@ -813,7 +763,7 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
           ...(shape.rotation !== undefined && {
             ccw_rotation: shape.rotation,
           }),
-          layer: "top",
+          layer: getSideFromLayer(shape.layer),
         } as Soup.PcbSilkscreenTextInput),
       )
     }
@@ -984,27 +934,34 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
         scale(1, -1),
       )
 
-      // Transform all PCB elems except polygon SMT pads (no x,y) and the cad
       const elementsForTransform = circuitElements.filter(
         (e) =>
-          !(e.type === "pcb_smtpad" && e.shape === "polygon") &&
+          !(
+            e.type === "pcb_smtpad" &&
+            (e.shape === "polygon" ||
+              e.shape === "rotated_rect" ||
+              e.shape === "rotated_pill")
+          ) &&
+          e.type !== "pcb_courtyard_rect" &&
           e.type !== "pcb_silkscreen_text" &&
           e.type !== "cad_component",
       )
       transformPCBElements(elementsForTransform, matrix)
 
-      // EasyEDA text rotation is already expressed in tscircuit's CCW
-      // convention. Recenter its position without reflecting the angle again.
       for (const e of circuitElements) {
-        if (e.type !== "pcb_silkscreen_text") continue
-        e.anchor_position = applyToPoint(matrix, e.anchor_position)
-      }
-
-      // Polygon SMT pads have no x/y center, so transform their points here.
-      // Cutouts are transformed by transformPCBElements.
-      for (const e of circuitElements) {
-        if (e.type === "pcb_smtpad" && e.shape === "polygon") {
+        if (e.type === "pcb_silkscreen_text") {
+          e.anchor_position = applyToPoint(matrix, e.anchor_position)
+        } else if (e.type === "pcb_courtyard_rect") {
+          e.center = applyToPoint(matrix, e.center)
+        } else if (e.type === "pcb_smtpad" && e.shape === "polygon") {
           e.points = e.points.map((p) => applyToPoint(matrix, p))
+        } else if (
+          e.type === "pcb_smtpad" &&
+          (e.shape === "rotated_rect" || e.shape === "rotated_pill")
+        ) {
+          const padCenter = applyToPoint(matrix, { x: e.x, y: e.y })
+          e.x = padCenter.x
+          e.y = padCenter.y
         }
       }
 
