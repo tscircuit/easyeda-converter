@@ -149,7 +149,7 @@ export const convertBetterEasyToTsx = async ({
   )
 
   const pinLabels: Record<string, string[]> = {}
-  const sortedPorts = sourcePorts.sort((a, b) => {
+  const sortedPorts = [...sourcePorts].sort((a, b) => {
     const aNum = Number.parseInt(a.name.replace("pin", ""))
     const bNum = Number.parseInt(b.name.replace("pin", ""))
     return aNum - bNum
