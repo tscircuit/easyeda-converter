@@ -13,6 +13,7 @@ import {
 } from "./generate-symbol-tsx"
 import { generateTypescriptComponent } from "./generate-typescript-component"
 import type { GeneratedComponentType } from "./generate-typescript-component"
+import { inferPushbuttonPinGroups } from "./infer-pushbutton-pin-groups"
 import {
   isCapacitorComponent,
   isPolarizedCapacitorComponent,
@@ -148,7 +149,7 @@ export const convertBetterEasyToTsx = async ({
   )
 
   const pinLabels: Record<string, string[]> = {}
-  const sortedPorts = sourcePorts.sort((a, b) => {
+  const sortedPorts = [...sourcePorts].sort((a, b) => {
     const aNum = Number.parseInt(a.name.replace("pin", ""))
     const bNum = Number.parseInt(b.name.replace("pin", ""))
     return aNum - bNum
@@ -183,6 +184,11 @@ export const convertBetterEasyToTsx = async ({
     betterEasy,
     sourcePorts.length,
   )
+  const resolvedInternalConnections =
+    internallyConnectedPins ??
+    (componentType === "pushbutton"
+      ? inferPushbuttonPinGroups(betterEasy, sourcePorts)
+      : undefined)
   const isSwitchRenderedAsChip =
     isDipSwitchCategoryComponent(betterEasy) ||
     (isSwitchCategoryComponent(betterEasy) && sourcePorts.length > 2)
@@ -236,7 +242,7 @@ export const convertBetterEasyToTsx = async ({
     manufacturerPartNumber,
     pinLabels,
     pinAttributes: resolvedPinAttributes,
-    internallyConnectedPins,
+    internallyConnectedPins: resolvedInternalConnections,
 
     objUrl: modelObjUrl,
     stepUrl: modelStepUrl,

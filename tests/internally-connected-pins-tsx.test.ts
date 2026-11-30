@@ -7,7 +7,21 @@ import {
   convertBetterEasyToTsx,
 } from "lib/websafe/convert-to-typescript-component"
 import { generateTypescriptComponent } from "lib/websafe/convert-to-typescript-component/generate-typescript-component"
-import raw from "./assets/C318884.raweasy.json"
+import rawFixture from "./assets/C318884.raweasy.json"
+
+// Keep schematic conversion tests independent of the CAD model endpoint.
+const raw = {
+  ...rawFixture,
+  packageDetail: {
+    ...rawFixture.packageDetail,
+    dataStr: {
+      ...rawFixture.packageDetail.dataStr,
+      shape: rawFixture.packageDetail.dataStr.shape.filter(
+        (shape) => !shape.startsWith("SVGNODE~"),
+      ),
+    },
+  },
+}
 
 // Evaluate only converter-generated source from checked-in fixtures.
 const evaluate = (source: string, props = {}) => {
@@ -35,6 +49,23 @@ const evaluate = (source: string, props = {}) => {
   )!(props)
 }
 
+test("infers both C318884 terminal pairs from the symbol's pin-to-pin segments", async () => {
+  const source = await convertRawEasyToTsx({ rawEasy: raw })
+  expect(evaluate(source).props.internallyConnectedPins).toEqual([
+    [1, 2],
+    [3, 4],
+  ])
+})
+
+test("leaves C318884 terminal pairs unset when one segment is missing", async () => {
+  const incomplete = structuredClone(raw)
+  incomplete.dataStr.shape = incomplete.dataStr.shape.filter(
+    (shape) => !shape.startsWith("PL~390 320 410 320~"),
+  )
+  const source = await convertRawEasyToTsx({ rawEasy: incomplete })
+  expect(evaluate(source).props.internallyConnectedPins).toBeUndefined()
+})
+
 test("converter emits permanent pin groups for C318884 and preserves caller overrides", async () => {
   const internallyConnectedPins = [
     ["A", "B"],
@@ -49,12 +80,20 @@ test("converter emits permanent pin groups for C318884 and preserves caller over
   expect(evaluate(source).type).toBe("pushbutton")
   const { internallyConnectedPins: _groups, ...unchangedProps } =
     evaluate(source).props
-  expect(unchangedProps).toEqual(
-    evaluate(await convertRawEasyToTsx({ rawEasy: rawCopy })).props,
-  )
+  const { internallyConnectedPins: _inferredGroups, ...defaultProps } =
+    evaluate(await convertRawEasyToTsx({ rawEasy: rawCopy })).props
+  expect(unchangedProps).toEqual(defaultProps)
   expect(evaluate(source).props.internallyConnectedPins).toEqual(
     internallyConnectedPins,
   )
+  expect(
+    evaluate(
+      await convertRawEasyToTsx({
+        rawEasy: rawCopy,
+        internallyConnectedPins: [],
+      }),
+    ).props.internallyConnectedPins,
+  ).toEqual([])
   expect(
     evaluate(source, { internallyConnectedPins: [] }).props
       .internallyConnectedPins,

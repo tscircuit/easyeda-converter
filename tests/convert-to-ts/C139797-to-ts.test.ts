@@ -54,6 +54,7 @@ it("should convert C139797 tactile switch into a pushbutton component", async ()
       ]
     }}
           manufacturerPartNumber="SKRPACE010"
+          internallyConnectedPins={[[1,2],[3,4]]}
           footprint={<footprint>
             <smtpad portHints={["pin1"]} pcbX="-2.100072mm" pcbY="1.074928mm" width="1.0500106mm" height="0.6999986mm" shape="rect" />
     <smtpad portHints={["pin2"]} pcbX="2.100072mm" pcbY="1.074928mm" width="1.0500106mm" height="0.6999986mm" shape="rect" />
