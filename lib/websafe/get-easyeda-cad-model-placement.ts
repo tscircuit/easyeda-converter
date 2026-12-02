@@ -1,11 +1,12 @@
 import type { BetterEasyEdaJson } from "lib/schemas/easy-eda-json-schema"
 import {
-  getCadModelOffsetMm,
   getCadModelOffsetMmFromBounds,
   getCadSvgNodeModelUuid,
   getCadSvgNodeZOffsetMm,
 } from "./get-easyeda-cad-placement-helpers"
 import { getModelObjCdnUrl, getModelStepCdnUrl } from "./get-model-cdn-url"
+
+type ModelObjUrl = string
 
 type ModelBounds = {
   min: { x: number; y: number; z: number }
@@ -21,10 +22,7 @@ export type EasyEdaCadModelPlacement = {
   bounds: ModelBounds
 }
 
-const placementCache = new Map<
-  string,
-  Promise<EasyEdaCadModelPlacement | null>
->()
+const objBoundsCache = new Map<ModelObjUrl, Promise<ModelBounds | null>>()
 
 const parseObjBounds = (objText: string): ModelBounds | null => {
   let minX = Number.POSITIVE_INFINITY
@@ -73,6 +71,52 @@ const getPositionZMmFromBounds = (
   return minZ - svgNodeZOffsetMm
 }
 
+const fetchObjBounds = async ({
+  modelObjUrl,
+  partNumber,
+  fetchFn,
+}: {
+  modelObjUrl: ModelObjUrl
+  partNumber: string
+  fetchFn: typeof globalThis.fetch
+}): Promise<ModelBounds | null> => {
+  try {
+    const response = await fetchFn(modelObjUrl)
+    if (!response.ok) return null
+
+    const objText = await response.text()
+    return parseObjBounds(objText)
+  } catch (error) {
+    console.error(
+      `Error resolving EasyEDA CAD placement for ${partNumber}:`,
+      error,
+    )
+    return null
+  }
+}
+
+const getCachedObjBounds = async ({
+  modelObjUrl,
+  partNumber,
+  fetchFn,
+}: {
+  modelObjUrl: ModelObjUrl
+  partNumber: string
+  fetchFn: typeof globalThis.fetch
+}): Promise<ModelBounds | null> => {
+  let boundsPromise = objBoundsCache.get(modelObjUrl)
+  if (!boundsPromise) {
+    boundsPromise = fetchObjBounds({ modelObjUrl, partNumber, fetchFn })
+    objBoundsCache.set(modelObjUrl, boundsPromise)
+  }
+
+  const bounds = await boundsPromise
+  if (!bounds && objBoundsCache.get(modelObjUrl) === boundsPromise) {
+    objBoundsCache.delete(modelObjUrl)
+  }
+  return bounds
+}
+
 export const getEasyEdaCadModelPlacement = async (
   easyEdaJson: BetterEasyEdaJson,
   { fetch = globalThis.fetch }: { fetch?: typeof globalThis.fetch } = {},
@@ -94,55 +138,27 @@ export const getEasyEdaCadModelPlacement = async (
     easyedaPartNumber: partNumber,
   })
 
-  const metadataBounds = easyEdaJson._objMetadata?.bounds
-  if (metadataBounds) {
-    const derivedOffsetMm = getCadModelOffsetMm(easyEdaJson)
-    if (!derivedOffsetMm) return null
+  const resolvedBounds =
+    easyEdaJson._objMetadata?.bounds ??
+    (await getCachedObjBounds({ modelObjUrl, partNumber, fetchFn: fetch }))
+  if (!resolvedBounds) return null
 
-    return {
-      modelObjUrl,
-      positionXMm: derivedOffsetMm.x,
-      positionYMm: derivedOffsetMm.y,
-      modelStepUrl,
-      bounds: metadataBounds,
-      positionZMm: getPositionZMmFromBounds(metadataBounds, svgNodeZOffsetMm),
-    }
+  const derivedOffsetMm = getCadModelOffsetMmFromBounds(
+    easyEdaJson,
+    resolvedBounds,
+  )
+  if (!derivedOffsetMm) return null
+
+  return {
+    modelObjUrl,
+    positionXMm: derivedOffsetMm.x,
+    positionYMm: derivedOffsetMm.y,
+    modelStepUrl,
+    bounds: {
+      min: { ...resolvedBounds.min },
+      max: { ...resolvedBounds.max },
+    },
+    // Align the EasyEDA SVG-node Z against the model's minimum Z.
+    positionZMm: getPositionZMmFromBounds(resolvedBounds, svgNodeZOffsetMm),
   }
-
-  const cacheKey = `${modelObjUrl}::${svgNodeZOffsetMm}`
-  const cachedPlacement = placementCache.get(cacheKey)
-  if (cachedPlacement) return cachedPlacement
-
-  const placementPromise = (async () => {
-    try {
-      const response = await fetch(modelObjUrl)
-      if (!response.ok) return null
-
-      const objText = await response.text()
-      const bounds = parseObjBounds(objText)
-      if (!bounds) return null
-
-      const derivedOffsetMm = getCadModelOffsetMmFromBounds(easyEdaJson, bounds)
-      if (!derivedOffsetMm) return null
-
-      return {
-        modelObjUrl,
-        positionXMm: derivedOffsetMm.x,
-        positionYMm: derivedOffsetMm.y,
-        modelStepUrl,
-        bounds,
-        // Align the EasyEDA SVG-node Z against the model's minimum Z.
-        positionZMm: getPositionZMmFromBounds(bounds, svgNodeZOffsetMm),
-      }
-    } catch (error) {
-      console.error(
-        `Error resolving EasyEDA CAD placement for ${partNumber}:`,
-        error,
-      )
-      return null
-    }
-  })()
-
-  placementCache.set(cacheKey, placementPromise)
-  return placementPromise
 }
