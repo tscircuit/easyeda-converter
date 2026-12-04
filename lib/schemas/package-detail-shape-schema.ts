@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { expandEasyEdaPathData } from "../utils/expand-easyeda-path-data"
 
 // Helper function to safely convert values to numbers with a default
 const safeNumber = (defaultValue = 0) =>
@@ -315,12 +316,26 @@ export const ShapeItemSchema = z
       }
       case "SOLIDREGION": {
         const [layermask, , pathData, fillStyle, id] = shape.data.split("~")
-        const points =
-          pathData.match(/[ML] ?(-?[\d.]+)[ ,](-?[\d.]+)/g)?.map((point) => {
-            const [, x, y] =
-              point.match(/[ML]? ?(-?[\d.]+)[ ,](-?[\d.]+)/) || []
-            return [Number(x), Number(y)]
-          }) || []
+        // Region outlines can use arcs, curves and relative commands. Expanding
+        // the whole path keeps those regions from collapsing to their move point.
+        const points = (() => {
+          try {
+            return expandEasyEdaPathData(pathData).map((point) => [
+              point.x,
+              point.y,
+            ])
+          } catch {
+            return (
+              pathData
+                .match(/[ML] ?(-?[\d.]+)[ ,](-?[\d.]+)/g)
+                ?.map((point) => {
+                  const [, x, y] =
+                    point.match(/[ML]? ?(-?[\d.]+)[ ,](-?[\d.]+)/) || []
+                  return [Number(x), Number(y)]
+                }) || []
+            )
+          }
+        })()
         return SolidRegionSchema.parse({
           type: "SOLIDREGION",
           layermask: Number(layermask),
