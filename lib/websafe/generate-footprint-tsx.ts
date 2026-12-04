@@ -160,12 +160,12 @@ export const generateFootprintTsx = (
   for (const silkscreenRect of silkscreenRects) {
     const rotation = silkscreenRect.ccw_rotation || 0
     const rotationAttr = rotation ? ` pcbRotation="${rotation}deg"` : ""
-    const filledAttr = silkscreenRect.is_filled ? " isFilled" : ""
-    const strokeAttr =
-      silkscreenRect.has_stroke === false ? " hasStroke={false}" : ""
+    const filledAttr = silkscreenRect.is_filled ? " filled" : ""
+    const strokeWidth =
+      silkscreenRect.has_stroke === false ? 0 : silkscreenRect.stroke_width
 
     elementStrings.push(
-      `<silkscreenrect pcbX="${mmStr(silkscreenRect.center.x)}" pcbY="${mmStr(silkscreenRect.center.y)}" width="${mmStr(silkscreenRect.width)}" height="${mmStr(silkscreenRect.height)}" strokeWidth="${mmStr(silkscreenRect.stroke_width)}"${filledAttr}${strokeAttr}${rotationAttr} />`,
+      `<silkscreenrect pcbX="${mmStr(silkscreenRect.center.x)}" pcbY="${mmStr(silkscreenRect.center.y)}" width="${mmStr(silkscreenRect.width)}" height="${mmStr(silkscreenRect.height)}" strokeWidth="${mmStr(strokeWidth)}"${filledAttr}${rotationAttr} />`,
     )
   }
 
