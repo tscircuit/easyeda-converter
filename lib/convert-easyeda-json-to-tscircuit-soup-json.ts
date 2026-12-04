@@ -404,14 +404,13 @@ const handleCutout = (
   solidRegion: z.infer<typeof SolidRegionSchema>,
   index: number,
 ) => {
+  const geometry = getEasyEdaNpthSlotGeometry(solidRegion)
+  if (!geometry) return null
   return Soup.pcb_cutout.parse({
     type: "pcb_cutout",
     pcb_cutout_id: `pcb_cutout_${index + 1}`,
     shape: "polygon",
-    points: solidRegion.points.map((p) => ({
-      x: milx10(p.x),
-      y: milx10(p.y),
-    })),
+    points: geometry.points,
   } as Soup.PcbCutoutPolygonInput)
 }
 
@@ -702,7 +701,8 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
         shape.type === "SOLIDREGION" && isPcbSolidRegionCutout(shape),
     )
     .forEach((sr, index) => {
-      circuitElements.push(handleCutout(sr, index))
+      const cutout = handleCutout(sr, index)
+      if (cutout) circuitElements.push(cutout)
     })
 
   // Add non-plated through-hole slots from solid regions marked as npth
