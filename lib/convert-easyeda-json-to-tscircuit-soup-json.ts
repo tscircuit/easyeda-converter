@@ -38,22 +38,21 @@ import type {
   TrackSchema,
   ViaSchema,
 } from "./schemas/package-detail-shape-schema"
-import { mil10ToMm } from "./utils/easyeda-unit-to-mm"
 import { convertEasyEdaNpthCutoutsToHoles } from "./utils/convert-easyeda-npth-cutouts-to-holes"
+import {
+  EASYEDA_PATH_LIMIT_MESSAGE,
+  INVALID_EASYEDA_PATH_GEOMETRY_MESSAGE,
+} from "./utils/easyeda-path-limits"
+import { mil10ToMm } from "./utils/easyeda-unit-to-mm"
 import { expandEasyEdaPathData } from "./utils/expand-easyeda-path-data"
 import {
   BEZIER_SUBDIVISION_LIMIT_MESSAGE,
   INVALID_BEZIER_GEOMETRY_MESSAGE,
 } from "./utils/flatten-bezier-curve"
-import {
-  EASYEDA_PATH_LIMIT_MESSAGE,
-  INVALID_EASYEDA_PATH_GEOMETRY_MESSAGE,
-} from "./utils/easyeda-path-limits"
 import { getBoardOutlinePolygons } from "./utils/get-board-outline-polygons"
 import { getEasyEdaNpthSlotGeometry } from "./utils/get-easyeda-npth-slot-geometry"
 import { getEasyEdaPinAliases } from "./utils/get-easyeda-pin-aliases"
 import { getEasyEdaPlatedHoleGeometry } from "./utils/get-easyeda-plated-hole-geometry"
-import { parseEasyEdaPathCommands } from "./utils/parse-easyeda-path-commands"
 import { getPolarizedPinMetadata } from "./utils/get-polarized-pin-metadata"
 import {
   type PackageArc,
@@ -61,6 +60,7 @@ import {
   getSilkscreenArcPath,
 } from "./utils/get-silkscreen-arc-path"
 import { normalizePinLabels } from "./utils/normalize-pin-labels"
+import { parseEasyEdaPathCommands } from "./utils/parse-easyeda-path-commands"
 import {
   type SuppliedPinAttributes,
   resolvePinAttributes,
@@ -415,6 +415,26 @@ const handleCutout = (
   } as Soup.PcbCutoutPolygonInput)
 }
 
+const handleSilkscreenSolidRegion = (
+  solidRegion: z.infer<typeof SolidRegionSchema>,
+  index: number,
+) =>
+  Soup.pcb_silkscreen_graphic.parse({
+    type: "pcb_silkscreen_graphic",
+    pcb_silkscreen_graphic_id: `pcb_silkscreen_graphic_${index + 1}`,
+    pcb_component_id: "pcb_component_1",
+    layer: getSideFromLayer(solidRegion.layermask),
+    shape: "brep",
+    brep_shape: {
+      outer_ring: {
+        vertices: solidRegion.points.map((point) => ({
+          x: milx10(point.x),
+          y: milx10(point.y),
+        })),
+      },
+    },
+  } as Soup.PcbSilkscreenGraphicInput)
+
 const LEAD_SHAPE_LAYER = 100
 const NPTH_FILL_STYLE = "npth"
 
@@ -757,6 +777,16 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
     ) {
       const fabricationNote = handleFabricationNoteSolidRegion(shape, index)
       if (fabricationNote) circuitElements.push(fabricationNote)
+    } else if (
+      shape.type === "SOLIDREGION" &&
+      isSilkscreenLayer(shape.layermask) &&
+      shape.points.length > 2 &&
+      !isPcbSolidRegionCutout(shape) &&
+      !isPcbSolidRegionNpth(shape)
+    ) {
+      // Filled silkscreen artwork (pin-1 dots, polarity marks, logos) is drawn
+      // with solid regions, so keep it as a filled silkscreen graphic.
+      circuitElements.push(handleSilkscreenSolidRegion(shape, index))
     } else if (shape.type === "CIRCLE") {
       if (isSilkscreenLayer(shape.layer)) {
         circuitElements.push(handleSilkscreenCircle(shape, index))
@@ -973,7 +1003,8 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
       (e) =>
         e.type !== "pcb_component" &&
         e.type !== "cad_component" &&
-        e.type !== "pcb_silkscreen_circle",
+        e.type !== "pcb_silkscreen_circle" &&
+        e.type !== "pcb_silkscreen_graphic",
     )
 
     const bounds = findBoundsAndCenter(elementsForBounds)
@@ -1006,6 +1037,18 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
         if (e.type === "pcb_smtpad" && e.shape === "polygon") {
           e.points = e.points.map((p) => applyToPoint(matrix, p))
         }
+      }
+
+      // Filled silkscreen graphics carry absolute vertices, so recenter them
+      // the same way polygon pads are recentered.
+      for (const e of circuitElements) {
+        if (e.type !== "pcb_silkscreen_graphic") continue
+        const brep = (e as Soup.PcbSilkscreenGraphic).brep_shape
+        if (!brep) continue
+        brep.outer_ring.vertices = brep.outer_ring.vertices.map((vertex) => ({
+          ...vertex,
+          ...applyToPoint(matrix, vertex),
+        }))
       }
 
       const cad = circuitElements.find(
