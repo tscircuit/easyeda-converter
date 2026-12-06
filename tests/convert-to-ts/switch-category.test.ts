@@ -30,6 +30,10 @@ test.each([
   "Micro Switches",
   "Limit Switches",
   "Power Toggle Switches",
+  "Rotary Switches",
+  "Push Switches",
+  "SW-TH_RS-03-1",
+  "SW-SMD_6P-L5.8-W5.8",
 ])("retains mechanical %s categories", (category) => {
   expect(categoryValueContainsSwitch(category)).toBe(true)
   expect(
@@ -64,5 +68,12 @@ test("a semiconductor top-level category overrides generic switch tags", () => {
   const betterEasy = EasyEdaJsonSchema.parse(tps2553RawEasy)
   betterEasy.tags = ["Switches"]
   betterEasy.category = "Power Distribution Switches"
+  expect(isSwitchCategoryComponent(betterEasy)).toBe(false)
+})
+
+test("a semiconductor category overrides an SW-TH package name", () => {
+  const betterEasy = EasyEdaJsonSchema.parse(tps2553RawEasy)
+  betterEasy.dataStr.head.c_para.package = "SW-TH_FAKE"
+  betterEasy.category = "Load Switches"
   expect(isSwitchCategoryComponent(betterEasy)).toBe(false)
 })
