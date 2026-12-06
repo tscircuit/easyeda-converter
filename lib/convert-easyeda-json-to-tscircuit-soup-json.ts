@@ -338,6 +338,29 @@ const handleSilkscreenCircle = (
   } as Soup.PcbSilkscreenCircleInput)
 }
 
+const handleFabricationNoteArc = (
+  arc: PackageArc,
+  index: number,
+  footprintCenter: { x: number; y: number },
+  documentTracks: PackageTrack[],
+) => {
+  const arcPath = getSilkscreenArcPath(arc, footprintCenter, documentTracks)
+
+  return pcb_fabrication_note_path.parse({
+    type: "pcb_fabrication_note_path",
+    pcb_fabrication_note_path_id: `pcb_fabrication_note_arc_${index + 1}`,
+    pcb_component_id: "pcb_component_1",
+    layer: "top",
+    route: arcPath.map((point) => ({
+      x: milx10(point.x),
+      y: milx10(point.y),
+    })),
+    stroke_width: mil10ToMm(arc.width),
+    is_filled: false,
+    has_stroke: true,
+  })
+}
+
 const handleRect = (rect: z.infer<typeof RectSchema>, index: number) => {
   const width = milx10(rect.width)
   const height = milx10(rect.height)
@@ -744,6 +767,10 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
     (shape): shape is PackageTrack =>
       shape.type === "TRACK" && isSilkscreenLayer(shape.layer),
   )
+  const documentTracks = easyEdaJson.packageDetail.dataStr.shape.filter(
+    (shape): shape is PackageTrack =>
+      shape.type === "TRACK" && isDocumentLayer(shape.layer),
+  )
   easyEdaJson.packageDetail.dataStr.shape.forEach((shape, index) => {
     if (shape.type === "TRACK") {
       if (isSilkscreenLayer(shape.layer)) {
@@ -764,7 +791,18 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
     } else if (shape.type === "RECT") {
       circuitElements.push(handleRect(shape, index))
     } else if (shape.type === "ARC") {
-      if (!isCourtyardLayer(shape.layer)) {
+      if (isCourtyardLayer(shape.layer)) {
+        // Courtyard arcs are covered by the courtyard outline.
+      } else if (isDocumentLayer(shape.layer)) {
+        circuitElements.push(
+          handleFabricationNoteArc(
+            shape,
+            index,
+            easyEdaJson.packageDetail.dataStr.head,
+            documentTracks,
+          ),
+        )
+      } else {
         circuitElements.push(
           handleSilkscreenArc(
             shape,
