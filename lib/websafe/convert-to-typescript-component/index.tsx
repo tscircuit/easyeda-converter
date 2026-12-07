@@ -18,6 +18,7 @@ import {
   isPolarizedCapacitorComponent,
   normalizeCapacitanceValue,
 } from "./is-capacitor-component"
+import { isConnectorCategoryComponent } from "./is-connector-category-component"
 import { isCrystalComponent } from "./is-crystal-component"
 import { isDiodeCategoryComponent } from "./is-diode-category-component"
 import { isDipSwitchCategoryComponent } from "./is-dip-switch-category-component"
@@ -48,7 +49,12 @@ const getGeneratedComponentType = (
   if (isCrystalComponent(betterEasy) && (pinCount === 2 || pinCount === 4)) {
     return "crystal"
   }
-  if (isMicroUsbConnectorComponent(betterEasy)) return "connector"
+  if (
+    isConnectorCategoryComponent(betterEasy) ||
+    isMicroUsbConnectorComponent(betterEasy)
+  ) {
+    return "connector"
+  }
   return "chip"
 }
 
@@ -218,7 +224,7 @@ export const convertBetterEasyToTsx = async ({
     componentType === "capacitor" && sourcePorts.length !== 2
   const symbolTsx =
     isPassiveWithCustomSymbol ||
-    (componentType === "chip" &&
+    ((componentType === "chip" || componentType === "connector") &&
       !isMultiPinDiode &&
       !isMultiPinInductor &&
       !isSwitchRenderedAsChip &&

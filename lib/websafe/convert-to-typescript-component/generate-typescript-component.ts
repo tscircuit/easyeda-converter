@@ -102,8 +102,10 @@ export const generateTypescriptComponent = ({
   const pinLabelsString = Object.entries(simplifiedPinLabels)
     .map(([pin, labels]) => `  ${pin}: ${JSON.stringify(labels)}`)
     .join(",\n")
+  // A connector is generated exactly like a chip; only its element differs.
+  const isConnector = componentType === "connector"
   const inferredPinAttributes =
-    componentType === "chip" && inferPinAttributes
+    (componentType === "chip" || isConnector) && inferPinAttributes
       ? inferAttributesFromLabels(simplifiedPinLabels)
       : {}
   // Caller-supplied rows replace label inference, including an explicit {}.
@@ -481,49 +483,17 @@ ${cadModelLines}
 `.trim()
   }
 
-  if (componentType === "connector") {
-    return `
-import type { ConnectorProps } from "@tscircuit/props"
-
-const pinLabels = {
-${pinLabelsString}
-} as const
-
-${pinAttributesBlock}\
-export const ${componentName} = (props: ConnectorProps) => {
-  return (
-    <connector
-      pinLabels={pinLabels}
-      supplierPartNumbers={${JSON.stringify(supplierPartNumbers, null, "  ")}}
-      manufacturerPartNumber=${manufacturerPartNumberTsx}
-${pinAttributesProp}\
-${internallyConnectedPinsProp}\
-      footprint={${footprintTsx}}
-      ${
-        objUrl || stepUrl
-          ? `cadModel={{
-${cadModelLines}
-      }}`
-          : ""
-      }
-      {...props}
-    />
-  )
-}
-`.trim()
-  }
-
   return `
-import type { ChipProps } from "@tscircuit/props"
+import type { ${isConnector ? "ConnectorProps" : "ChipProps"} } from "@tscircuit/props"
 
 const pinLabels = {
 ${pinLabelsString}
 } as const
 
 ${pinAttributesBlock}\
-export const ${componentName} = (props: ChipProps<typeof pinLabels>) => {
+export const ${componentName} = (props: ${isConnector ? "ConnectorProps" : "ChipProps<typeof pinLabels>"}) => {
   return (
-    <chip
+    <${isConnector ? "connector" : "chip"}
 ${useSymbolPortsOnly ? "" : "      pinLabels={pinLabels}\n"}\
 ${pinAttributesProp}\
 ${internallyConnectedPinsProp}\

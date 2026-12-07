@@ -6,9 +6,9 @@ import connectorRawEasy from "../assets/C160354.raweasy.json"
 
 /**
  * C160354 is a JST PH wire-to-board header (B4B-PH-SM4-TB). JLCPCB files it
- * under a connector category, but the importer writes it as a generic chip.
+ * under a connector category, so it is imported as a connector.
  */
-it("repro: a part JLCPCB categorizes as a connector is imported as a chip", async () => {
+it("a part JLCPCB categorizes as a connector is imported as a connector", async () => {
   const betterEasy = EasyEdaJsonSchema.parse(connectorRawEasy)
 
   expect(betterEasy.tags).toMatchInlineSnapshot(`
@@ -27,8 +27,8 @@ it("repro: a part JLCPCB categorizes as a connector is imported as a chip", asyn
       .map((line) => line.trim()),
   ).toMatchInlineSnapshot(`
     [
-      "import type { ChipProps } from "@tscircuit/props"",
-      "<chip",
+      "import type { ConnectorProps } from "@tscircuit/props"",
+      "<connector",
     ]
   `)
 
@@ -39,7 +39,7 @@ it("repro: a part JLCPCB categorizes as a connector is imported as a chip", asyn
       .map((element) => element.ftype),
   ).toMatchInlineSnapshot(`
     [
-      "simple_chip",
+      "simple_connector",
     ]
   `)
 })

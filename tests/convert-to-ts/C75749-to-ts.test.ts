@@ -27,7 +27,7 @@ it("should convert C75749 into typescript file", async () => {
   })
 
   expect(result).toMatchInlineSnapshot(`
-    "import type { ChipProps } from "@tscircuit/props"
+    "import type { ConnectorProps } from "@tscircuit/props"
 
     const pinLabels = {
       pin1: ["pin1"],
@@ -43,9 +43,9 @@ it("should convert C75749 into typescript file", async () => {
       pin11: ["MH2"]
     } as const
 
-    export const DS1037_09FNAKT74_0CC = (props: ChipProps<typeof pinLabels>) => {
+    export const DS1037_09FNAKT74_0CC = (props: ConnectorProps) => {
       return (
-        <chip
+        <connector
           pinLabels={pinLabels}
           symbol={
             <symbol>
