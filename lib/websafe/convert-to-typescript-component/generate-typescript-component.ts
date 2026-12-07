@@ -103,7 +103,8 @@ export const generateTypescriptComponent = ({
     .map(([pin, labels]) => `  ${pin}: ${JSON.stringify(labels)}`)
     .join(",\n")
   const inferredPinAttributes =
-    componentType === "chip" && inferPinAttributes
+    (componentType === "chip" || componentType === "connector") &&
+    inferPinAttributes
       ? inferAttributesFromLabels(simplifiedPinLabels)
       : {}
   // Caller-supplied rows replace label inference, including an explicit {}.
@@ -493,11 +494,13 @@ ${pinAttributesBlock}\
 export const ${componentName} = (props: ConnectorProps) => {
   return (
     <connector
-      pinLabels={pinLabels}
-      supplierPartNumbers={${JSON.stringify(supplierPartNumbers, null, "  ")}}
-      manufacturerPartNumber=${manufacturerPartNumberTsx}
+${useSymbolPortsOnly ? "" : "      pinLabels={pinLabels}\n"}\
 ${pinAttributesProp}\
 ${internallyConnectedPinsProp}\
+${symbolProp}\
+${schPinArrangementProp}\
+      supplierPartNumbers={${JSON.stringify(supplierPartNumbers, null, "  ")}}
+      manufacturerPartNumber=${manufacturerPartNumberTsx}
       footprint={${footprintTsx}}
       ${
         objUrl || stepUrl

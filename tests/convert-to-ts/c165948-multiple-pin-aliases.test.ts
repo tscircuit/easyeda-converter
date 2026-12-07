@@ -50,7 +50,7 @@ it("preserves all C165948 pin aliases in generated TSX", async () => {
     "c165948-multiple-pin-aliases-schematic",
   )
   expect(result).toMatchInlineSnapshot(`
-    "import type { ChipProps } from "@tscircuit/props"
+    "import type { ConnectorProps } from "@tscircuit/props"
 
     const pinLabels = {
       pin1: ["EH2"],
@@ -71,9 +71,9 @@ it("preserves all C165948 pin aliases in generated TSX", async () => {
       pin16: ["VBUS2","A4B9"]
     } as const
 
-    export const TYPE_C_31_M_12 = (props: ChipProps<typeof pinLabels>) => {
+    export const TYPE_C_31_M_12 = (props: ConnectorProps) => {
       return (
-        <chip
+        <connector
           pinLabels={pinLabels}
           supplierPartNumbers={{
       "jlcpcb": [
