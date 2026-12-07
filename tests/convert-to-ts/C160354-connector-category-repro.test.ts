@@ -4,42 +4,26 @@ import { convertBetterEasyToTsx } from "lib/websafe/convert-to-typescript-compon
 import { runTscircuitCode } from "tscircuit"
 import connectorRawEasy from "../assets/C160354.raweasy.json"
 
-/**
- * C160354 is a JST PH wire-to-board header (B4B-PH-SM4-TB). JLCPCB files it
- * under a connector category, so it is imported as a connector.
- */
-it("a part JLCPCB categorizes as a connector is imported as a connector", async () => {
+it("converts C160354, a JLCPCB connector, to a connector", async () => {
   const betterEasy = EasyEdaJsonSchema.parse(connectorRawEasy)
-
-  expect(betterEasy.tags).toMatchInlineSnapshot(`
-    [
-      "Wire To Board / Wire To Wire Connector",
-    ]
-  `)
+  expect(betterEasy.tags).toEqual(["Wire To Board / Wire To Wire Connector"])
 
   const result = await convertBetterEasyToTsx({ betterEasy })
 
-  // The import line and the element the generated component is built from.
-  expect(
-    result
-      .split("\n")
-      .filter((line) => /^import type|^\s*<(chip|connector)\b/.test(line))
-      .map((line) => line.trim()),
-  ).toMatchInlineSnapshot(`
-    [
-      "import type { ConnectorProps } from "@tscircuit/props"",
-      "<connector",
-    ]
-  `)
+  expect(result).toContain(
+    'import type { ConnectorProps } from "@tscircuit/props"',
+  )
+  expect(result).toContain("<connector")
+  expect(result).not.toContain("<chip")
 
   const circuitJson = await runTscircuitCode(result)
+  expect(circuitJson).toContainEqual(
+    expect.objectContaining({
+      type: "source_component",
+      ftype: "simple_connector",
+    }),
+  )
   expect(
-    circuitJson
-      .filter((element) => element.type === "source_component")
-      .map((element) => element.ftype),
-  ).toMatchInlineSnapshot(`
-    [
-      "simple_connector",
-    ]
-  `)
+    circuitJson.filter((element) => element.type.endsWith("_error")),
+  ).toHaveLength(0)
 })
