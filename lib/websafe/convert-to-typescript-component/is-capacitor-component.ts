@@ -1,16 +1,18 @@
 import type { BetterEasyEdaJson } from "lib/schemas/easy-eda-json-schema"
 
-const capacitancePattern = /^\d+(?:\.\d+)?\s*(?:pF|nF|[uµμ]F|mF|F)$/i
+const capacitancePattern = /^(\d+(?:\.\d+)?)\s*([pnuµμm]?f)$/i
 
 export const normalizeCapacitanceValue = (
   value: unknown,
 ): string | undefined => {
   if (typeof value !== "string") return undefined
 
-  const trimmedValue = value.trim()
-  if (!capacitancePattern.test(trimmedValue)) return undefined
+  const match = capacitancePattern.exec(value.trim())
+  if (!match) return undefined
 
-  return trimmedValue.replace(/\s+/g, "").replace(/[µμ]/g, "u")
+  const [, magnitude, rawUnit] = match
+  const prefix = rawUnit.slice(0, -1).replace(/[µμ]/g, "u").toLowerCase()
+  return `${magnitude}${prefix}F`
 }
 
 export const isCapacitorComponent = (
