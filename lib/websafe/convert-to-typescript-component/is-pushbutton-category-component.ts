@@ -5,7 +5,7 @@ export const isPushbuttonCategoryComponent = (
   betterEasy: BetterEasyEdaJson,
 ): boolean => {
   const cPara = betterEasy.dataStr.head.c_para
-  return [
+  return categoryValueContainsPushbutton([
     betterEasy.tags,
     betterEasy.title,
     betterEasy.description,
@@ -16,5 +16,5 @@ export const isPushbuttonCategoryComponent = (
     cPara.package,
     cPara.pre,
     betterEasy.category,
-  ].some(categoryValueContainsPushbutton)
+  ])
 }
