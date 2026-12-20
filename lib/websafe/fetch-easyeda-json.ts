@@ -7,6 +7,91 @@ type ModelBounds = {
   max: { x: number; y: number; z: number }
 }
 
+export interface FetchEasyEDAComponentOptions {
+  fetch?: typeof globalThis.fetch
+  includeModelMetadata?: boolean
+  /** Maximum retry attempts when EasyEDA rate-limits (HTTP 403 or 429). Defaults to 2. */
+  maxRetries?: number
+  /** Initial backoff delay in milliseconds before retrying rate-limited requests. Defaults to 150. */
+  initialRetryDelayMs?: number
+}
+
+const DEFAULT_MAX_RETRIES = 2
+const DEFAULT_INITIAL_RETRY_DELAY_MS = 150
+const MAX_RETRY_DELAY_MS = 5_000
+
+const inFlightComponentFetches = new WeakMap<
+  typeof globalThis.fetch,
+  Map<string, Promise<RawEasyEdaJson>>
+>()
+
+const isEasyEdaRateLimitStatus = (status: number): boolean =>
+  status === 403 || status === 429
+
+const sleep = (ms: number): Promise<void> =>
+  ms <= 0
+    ? Promise.resolve()
+    : new Promise((resolve) => setTimeout(resolve, ms))
+
+const parseRetryAfterMs = (retryAfterHeader: string | null): number | null => {
+  if (!retryAfterHeader) return null
+  const trimmed = retryAfterHeader.trim()
+  if (!trimmed) return null
+
+  const seconds = Number(trimmed)
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1_000, MAX_RETRY_DELAY_MS)
+  }
+
+  const parsedDateMs = Date.parse(trimmed)
+  if (Number.isFinite(parsedDateMs)) {
+    const deltaMs = Math.max(0, parsedDateMs - Date.now())
+    return Math.min(deltaMs, MAX_RETRY_DELAY_MS)
+  }
+
+  return null
+}
+
+const getRetryDelayMs = (
+  response: Response,
+  attempt: number,
+  initialRetryDelayMs: number,
+): number => {
+  const retryAfterMs = parseRetryAfterMs(response.headers?.get("retry-after"))
+  if (retryAfterMs !== null) return retryAfterMs
+  return Math.min(initialRetryDelayMs * 2 ** attempt, MAX_RETRY_DELAY_MS)
+}
+
+const fetchWithRateLimitRetry = async (
+  requestFn: () => Promise<Response>,
+  {
+    maxRetries,
+    initialRetryDelayMs,
+  }: {
+    maxRetries: number
+    initialRetryDelayMs: number
+  },
+): Promise<Response> => {
+  const normalizedMaxRetries = Number.isFinite(maxRetries)
+    ? Math.max(0, Math.floor(maxRetries))
+    : DEFAULT_MAX_RETRIES
+  const normalizedBaseDelayMs = Number.isFinite(initialRetryDelayMs)
+    ? Math.max(0, initialRetryDelayMs)
+    : DEFAULT_INITIAL_RETRY_DELAY_MS
+
+  for (let attempt = 0; ; attempt++) {
+    const response = await requestFn()
+    if (
+      !isEasyEdaRateLimitStatus(response.status) ||
+      attempt >= normalizedMaxRetries
+    ) {
+      return response
+    }
+    const delayMs = getRetryDelayMs(response, attempt, normalizedBaseDelayMs)
+    await sleep(delayMs)
+  }
+}
+
 const getModelUuidFromRawPackageDetail = (result: RawEasyEdaJson) => {
   const shapes = result.packageDetail?.dataStr?.shape
   if (!Array.isArray(shapes)) return null
@@ -66,16 +151,15 @@ const parseObjBounds = (objText: string): ModelBounds | null => {
   }
 }
 
-export async function fetchEasyEDAComponent(
+const performFetchEasyEDAComponent = async (
   jlcpcbPartNumber: string,
   {
-    fetch = globalThis.fetch,
-    includeModelMetadata = true,
-  }: {
-    fetch?: typeof globalThis.fetch
-    includeModelMetadata?: boolean
-  } = {},
-): Promise<RawEasyEdaJson> {
+    fetch,
+    includeModelMetadata,
+    maxRetries,
+    initialRetryDelayMs,
+  }: Required<FetchEasyEDAComponentOptions>,
+): Promise<RawEasyEdaJson> => {
   const searchUrl = "https://easyeda.com/api/components/search"
   const componentUrl = (uuid: string) =>
     `https://easyeda.com/api/components/${uuid}?version=6.4.7&uuid=${uuid}&datastrid=`
@@ -100,17 +184,21 @@ export async function fetchEasyEDAComponent(
 
   const searchData = `type=3&doctype%5B%5D=2&uid=0819f05c4eef4c71ace90d822a990e87&returnListStyle=classifyarr&wd=${jlcpcbPartNumber}&version=6.4.7`
 
-  // Perform the search request
-  const searchResponse = await fetch(searchUrl, {
-    method: "POST",
-    headers: searchHeaders,
-    body: searchData,
-  })
+  // Perform the search request with bounded backoff on rate-limit responses
+  const searchResponse = await fetchWithRateLimitRetry(
+    () =>
+      fetch(searchUrl, {
+        method: "POST",
+        headers: searchHeaders,
+        body: searchData,
+      }),
+    { maxRetries, initialRetryDelayMs },
+  )
 
   if (!searchResponse.ok) {
-    if (searchResponse.status === 403) {
+    if (isEasyEdaRateLimitStatus(searchResponse.status)) {
       throw new Error(
-        `EasyEDA API rate limit exceeded while searching for "${jlcpcbPartNumber}" (HTTP 403). EasyEDA rate-limits by IP — the part number is likely fine. Wait ~2 minutes and try again.`,
+        `EasyEDA API rate limit exceeded while searching for "${jlcpcbPartNumber}" (HTTP ${searchResponse.status}). EasyEDA rate-limits by IP — the part number is likely fine. Wait ~2 minutes and try again.`,
       )
     }
     throw new Error(
@@ -146,19 +234,23 @@ export async function fetchEasyEDAComponent(
 
   const componentUUID = bestMatchComponent.uuid
 
-  // Perform the component fetch request
-  const componentResponse = await fetch(componentUrl(componentUUID), {
-    method: "GET",
-    headers: {
-      ...searchHeaders,
-      referer: `https://easyeda.com/editor?uuid=${componentUUID}`,
-    },
-  })
+  // Perform the component fetch request with bounded backoff on rate-limit responses
+  const componentResponse = await fetchWithRateLimitRetry(
+    () =>
+      fetch(componentUrl(componentUUID), {
+        method: "GET",
+        headers: {
+          ...searchHeaders,
+          referer: `https://easyeda.com/editor?uuid=${componentUUID}`,
+        },
+      }),
+    { maxRetries, initialRetryDelayMs },
+  )
 
   if (!componentResponse.ok) {
-    if (componentResponse.status === 403) {
+    if (isEasyEdaRateLimitStatus(componentResponse.status)) {
       throw new Error(
-        `EasyEDA API rate limit exceeded while fetching "${jlcpcbPartNumber}" (HTTP 403). EasyEDA rate-limits by IP — the part number is likely fine. Wait ~2 minutes and try again.`,
+        `EasyEDA API rate limit exceeded while fetching "${jlcpcbPartNumber}" (HTTP ${componentResponse.status}). EasyEDA rate-limits by IP — the part number is likely fine. Wait ~2 minutes and try again.`,
       )
     }
     throw new Error(
@@ -179,7 +271,10 @@ export async function fetchEasyEDAComponent(
           easyedaModelUuid: modelUuid,
           easyedaPartNumber: partNumber,
         })
-        const objResponse = await fetch(objUrl)
+        const objResponse = await fetchWithRateLimitRetry(() => fetch(objUrl), {
+          maxRetries,
+          initialRetryDelayMs,
+        })
         if (objResponse.ok) {
           const objText = await objResponse.text()
           const bounds = parseObjBounds(objText)
@@ -201,6 +296,50 @@ export async function fetchEasyEDAComponent(
   }
 
   return result
+}
+
+export async function fetchEasyEDAComponent(
+  jlcpcbPartNumber: string,
+  {
+    fetch = globalThis.fetch,
+    includeModelMetadata = true,
+    maxRetries = DEFAULT_MAX_RETRIES,
+    initialRetryDelayMs = DEFAULT_INITIAL_RETRY_DELAY_MS,
+  }: FetchEasyEDAComponentOptions = {},
+): Promise<RawEasyEdaJson> {
+  const resolvedOptions: Required<FetchEasyEDAComponentOptions> = {
+    fetch,
+    includeModelMetadata,
+    maxRetries,
+    initialRetryDelayMs,
+  }
+
+  if (typeof fetch !== "function") {
+    return performFetchEasyEDAComponent(jlcpcbPartNumber, resolvedOptions)
+  }
+
+  let pendingByKey = inFlightComponentFetches.get(fetch)
+  if (!pendingByKey) {
+    pendingByKey = new Map()
+    inFlightComponentFetches.set(fetch, pendingByKey)
+  }
+
+  const normalizedPartNumber = jlcpcbPartNumber.trim().toUpperCase()
+  const dedupeKey = `${normalizedPartNumber}:${Boolean(includeModelMetadata)}`
+  const existingInFlight = pendingByKey.get(dedupeKey)
+  if (existingInFlight) {
+    return structuredClone(await existingInFlight)
+  }
+
+  const inFlight = performFetchEasyEDAComponent(
+    jlcpcbPartNumber,
+    resolvedOptions,
+  ).finally(() => {
+    pendingByKey.delete(dedupeKey)
+  })
+  pendingByKey.set(dedupeKey, inFlight)
+
+  return structuredClone(await inFlight)
 }
 
 // Usage example
