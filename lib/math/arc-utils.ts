@@ -9,15 +9,26 @@ export interface Point {
 }
 
 export function calculateCenter(start: Point, mid: Point, end: Point): Point {
-  const mid1 = { x: (start.x + mid.x) / 2, y: (start.y + mid.y) / 2 }
-  const mid2 = { x: (mid.x + end.x) / 2, y: (mid.y + end.y) / 2 }
+  const denominator =
+    2 *
+    (start.x * (mid.y - end.y) +
+      mid.x * (end.y - start.y) +
+      end.x * (start.y - mid.y))
 
-  const slope1 = -(start.x - mid.x) / (start.y - mid.y)
-  const slope2 = -(mid.x - end.x) / (mid.y - end.y)
+  const startSq = start.x * start.x + start.y * start.y
+  const midSq = mid.x * mid.x + mid.y * mid.y
+  const endSq = end.x * end.x + end.y * end.y
 
   const centerX =
-    (mid1.y - mid2.y + slope2 * mid2.x - slope1 * mid1.x) / (slope2 - slope1)
-  const centerY = mid1.y + slope1 * (centerX - mid1.x)
+    (startSq * (mid.y - end.y) +
+      midSq * (end.y - start.y) +
+      endSq * (start.y - mid.y)) /
+    denominator
+  const centerY =
+    (startSq * (end.x - mid.x) +
+      midSq * (start.x - end.x) +
+      endSq * (mid.x - start.x)) /
+    denominator
 
   return { x: centerX, y: centerY }
 }
@@ -30,19 +41,32 @@ function calculateAngle(center: Point, point: Point): number {
   return Math.atan2(point.y - center.y, point.x - center.x)
 }
 
+function calculateSignedArcDelta(
+  center: Point,
+  start: Point,
+  mid: Point,
+  end: Point,
+): number {
+  const twoPi = 2 * Math.PI
+  const angleStart = calculateAngle(center, start)
+  const angleMid = calculateAngle(center, mid)
+  const angleEnd = calculateAngle(center, end)
+
+  const ccwMid = (((angleMid - angleStart) % twoPi) + twoPi) % twoPi
+  const ccwEnd = (((angleEnd - angleStart) % twoPi) + twoPi) % twoPi
+
+  if (ccwMid <= ccwEnd) {
+    return ccwEnd
+  }
+  return ccwEnd - twoPi
+}
+
 export const getArcLength = (start: Point, mid: Point, end: Point) => {
   const center = calculateCenter(start, mid, end)
   const radius = calculateRadius(center, start)
+  const angleDelta = calculateSignedArcDelta(center, start, mid, end)
 
-  const angleStart = calculateAngle(center, start)
-  const angleEnd = calculateAngle(center, end)
-
-  let angleDelta = angleEnd - angleStart
-  if (angleDelta < 0) {
-    angleDelta += 2 * Math.PI
-  }
-
-  return radius * angleDelta
+  return radius * Math.abs(angleDelta)
 }
 
 export function generateArcPathWithMid(
@@ -55,12 +79,7 @@ export function generateArcPathWithMid(
   const radius = calculateRadius(center, start)
 
   const angleStart = calculateAngle(center, start)
-  const angleEnd = calculateAngle(center, end)
-
-  let angleDelta = angleEnd - angleStart
-  if (angleDelta < 0) {
-    angleDelta += 2 * Math.PI
-  }
+  const angleDelta = calculateSignedArcDelta(center, start, mid, end)
 
   const path: Point[] = []
 
