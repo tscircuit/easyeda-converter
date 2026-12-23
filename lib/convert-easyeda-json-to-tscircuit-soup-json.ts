@@ -506,13 +506,25 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
   )
   const pins = easyEdaJson.dataStr.shape.filter((shape) => shape.type === "PIN")
   const physicalPinNumbers = pads.map((pad) => String(pad.number ?? "").trim())
+  const pinByPinNumber = new Map<
+    (typeof pins)[number]["pinNumber"],
+    (typeof pins)[number]
+  >()
+  for (const pin of pins) {
+    // Match Array#find: the first pin with a given number wins, and NaN
+    // never equals anything.
+    if (Number.isNaN(pin.pinNumber)) continue
+    if (!pinByPinNumber.has(pin.pinNumber)) {
+      pinByPinNumber.set(pin.pinNumber, pin)
+    }
+  }
 
   // Prepare pin labels for normalization
   const pinLabelSets = pads.map((pad) => {
     const padAliases = pad.number
       ? getEasyEdaPinAliases(pad.number.toString())
       : []
-    const pin = pins.find((p) => p.pinNumber === pad.number)
+    const pin = pinByPinNumber.get(pad.number)
     const schematicAliases = pin ? getEasyEdaPinAliases(pin.label) : []
 
     // Prefer the schematic pin name for display while retaining the footprint

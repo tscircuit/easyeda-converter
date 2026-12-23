@@ -271,12 +271,44 @@ const getPortMetadataByShapeId = (
   const sourcePorts = circuitJson.filter(
     (element) => element.type === "source_port",
   )
+  // Index ports once so per-pad/per-pin lookups stay O(1) instead of scanning
+  // the full source_port list.
+  const sourcePortById = new Map<string, (typeof sourcePorts)[number]>()
+  const sourcePortByName = new Map<string, (typeof sourcePorts)[number]>()
+  const sourcePortsByHint = new Map<string, (typeof sourcePorts)[number][]>()
+  for (const port of sourcePorts) {
+    if (!sourcePortById.has(port.source_port_id)) {
+      sourcePortById.set(port.source_port_id, port)
+    }
+    if (!sourcePortByName.has(port.name)) {
+      sourcePortByName.set(port.name, port)
+    }
+    for (const hint of new Set(port.port_hints ?? [])) {
+      const ports = sourcePortsByHint.get(hint)
+      if (ports) {
+        ports.push(port)
+      } else {
+        sourcePortsByHint.set(hint, [port])
+      }
+    }
+  }
+  const usedPortNamesByPadNumber = new Map<string, number>()
+  const usedPortNames = new Set<string>()
+  let nextUnusedPortIndex = 0
+  const findNextUnusedPort = () => {
+    while (
+      nextUnusedPortIndex < sourcePorts.length &&
+      usedPortNames.has(sourcePorts[nextUnusedPortIndex]!.name)
+    ) {
+      nextUnusedPortIndex++
+    }
+    return sourcePorts[nextUnusedPortIndex]
+  }
+  const nextHintCandidateIndex = new Map<string, number>()
   const sourcePortNamesByPadNumber = new Map<string, string[]>()
 
   pads.forEach((pad, padIndex) => {
-    const sourcePort = sourcePorts.find(
-      (port) => port.source_port_id === `source_port_${padIndex + 1}`,
-    )
+    const sourcePort = sourcePortById.get(`source_port_${padIndex + 1}`)
     if (!sourcePort) return
     const padNumber = String(pad.number)
     sourcePortNamesByPadNumber.set(padNumber, [
@@ -285,8 +317,6 @@ const getPortMetadataByShapeId = (
     ])
   })
 
-  const usedPortNamesByPadNumber = new Map<string, number>()
-  const usedPortNames = new Set<string>()
   const metadataByShapeId = new Map<string, PortMetadata>()
 
   pins.forEach((pin, pinIndex) => {
@@ -298,11 +328,18 @@ const getPortMetadataByShapeId = (
 
     if (!portName && pin.label) {
       const normalizedLabel = normalizeSymbolName(pin.label)
-      portName = sourcePorts.find(
-        (port) =>
-          !usedPortNames.has(port.name) &&
-          port.port_hints?.includes(normalizedLabel),
-      )?.name
+      const candidates = sourcePortsByHint.get(normalizedLabel)
+      if (candidates) {
+        let candidateIndex = nextHintCandidateIndex.get(normalizedLabel) ?? 0
+        while (
+          candidateIndex < candidates.length &&
+          usedPortNames.has(candidates[candidateIndex]!.name)
+        ) {
+          candidateIndex++
+        }
+        nextHintCandidateIndex.set(normalizedLabel, candidateIndex)
+        portName = candidates[candidateIndex]?.name
+      }
     }
 
     const numericPinNumber = Number(pin.pinNumber)
@@ -310,16 +347,16 @@ const getPortMetadataByShapeId = (
       const numericPortName = `pin${numericPinNumber}`
       if (
         !usedPortNames.has(numericPortName) &&
-        sourcePorts.some((port) => port.name === numericPortName)
+        sourcePortByName.has(numericPortName)
       ) {
         portName = numericPortName
       }
     }
 
-    portName ??= sourcePorts.find((port) => !usedPortNames.has(port.name))?.name
+    portName ??= findNextUnusedPort()?.name
     portName ??= `pin${pinIndex + 1}`
     usedPortNames.add(portName)
-    const sourcePort = sourcePorts.find((port) => port.name === portName)
+    const sourcePort = sourcePortByName.get(portName)
     let aliases = getEasyEdaPinAliases(pin.label)
     if (sourcePort?.port_hints?.length) {
       aliases = sourcePort.port_hints
