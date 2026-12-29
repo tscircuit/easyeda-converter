@@ -4,7 +4,7 @@ export type SuppliedPinAttributes = NonNullable<
   CommonComponentProps["pinAttributes"]
 >
 
-const physicalPinKey = (pin: string | number) =>
+export const physicalPinKey = (pin: string | number) =>
   String(pin).trim().replace(/^pin/, "")
 
 const attributeValuesEqual = (first: unknown, second: unknown) => {
@@ -25,11 +25,11 @@ export const resolvePinAttributes = (
   {
     physicalPinNumber,
     aliases = [],
-    physicalPinNumbers = [],
+    knownPhysicalPins,
   }: {
     physicalPinNumber?: string | number
     aliases?: readonly string[]
-    physicalPinNumbers?: readonly (string | number)[]
+    knownPhysicalPins: ReadonlySet<string>
   },
 ): PinAttributeMap | undefined => {
   if (!pinAttributes) return undefined
@@ -40,7 +40,6 @@ export const resolvePinAttributes = (
     (key) =>
       Object.hasOwn(pinAttributes, key) && pinAttributes[key] !== undefined,
   )
-  const knownPhysicalPins = new Set(physicalPinNumbers.map(physicalPinKey))
   const candidateKeys = hasPhysicalRow
     ? physicalKeys
     : [...new Set(aliases)].filter((alias) => {

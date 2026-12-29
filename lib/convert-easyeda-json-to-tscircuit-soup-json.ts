@@ -63,6 +63,7 @@ import {
 import { normalizePinLabels } from "./utils/normalize-pin-labels"
 import {
   type SuppliedPinAttributes,
+  physicalPinKey,
   resolvePinAttributes,
 } from "./utils/resolve-pin-attributes"
 import { toSourcePinAttributes } from "./utils/to-source-pin-attributes"
@@ -561,6 +562,9 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
       ? getPolarizedPinMetadata(normalizedPinLabelsByPin)
       : undefined
 
+  const knownPhysicalPins = new Set(
+    pinAttributes && physicalPinNumbers.map(physicalPinKey),
+  )
   const emittedSourcePinIndexes = new Set<number>()
 
   // Add source ports and pcb_smtpads
@@ -582,7 +586,7 @@ export const convertEasyEdaJsonToCircuitJsonWithPinAttributes = (
         aliases: [...pinLabelSets[index], ...portHints].filter(
           (alias) => alias !== canonicalPinName,
         ),
-        physicalPinNumbers,
+        knownPhysicalPins,
       })
       if (attributes !== undefined)
         resolvedPinAttributes[canonicalPinName] = attributes
