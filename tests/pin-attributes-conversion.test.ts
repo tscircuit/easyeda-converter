@@ -437,6 +437,42 @@ test("signal aliases fill absent physical rows but conflicting aliases are not m
     ).toBeUndefined()
   }))
 
+test("a later physical pad blocks a matching alias only in its own footprint", () => {
+  const parsed = parseDriver()
+  const pin = parsed.dataStr.shape.find(
+    (shape) => shape.type === "PIN" && String(shape.pinNumber) === "7",
+  )
+  const pad = parsed.packageDetail.dataStr.shape.find(
+    (shape) => shape.type === "PAD" && String(shape.number) === "29",
+  )
+  if (!pin || pin.type !== "PIN" || !pad || pad.type !== "PAD")
+    throw new Error("Expected DRV8818 pin7 and pad29")
+
+  pin.label = "A2/RETURN"
+  const pinAttributes = {
+    A2: { isInput: true },
+    RETURN: { requiresGround: true },
+  }
+  const convert = () =>
+    portsOf(convertEasyEdaJsonToCircuitJson(parsed, { pinAttributes }))
+
+  expect(convert().find((port) => port.pin_number === 7)).toMatchObject({
+    is_input: true,
+    requires_ground: true,
+  })
+
+  pad.number = "pinA2"
+  const ports = convert()
+  const earlier = ports.find((port) => port.pin_number === 7)
+  expect(earlier).toMatchObject({ requires_ground: true })
+  expect(earlier).not.toHaveProperty("is_input")
+  expect(
+    ports.find((port) => port.port_hints?.includes("pinA2")),
+  ).toMatchObject({
+    is_input: true,
+  })
+})
+
 test("repeated copper pads share one physical port and one supplied attribute row", () =>
   withOfflineCad(async () => {
     const parsed = parseDriver()
