@@ -22,16 +22,16 @@ it("should convert C131337 into typescript file", async () => {
   })
 
   expect(result).toMatchInlineSnapshot(`
-    "import type { ChipProps } from "@tscircuit/props"
+    "import type { ConnectorProps } from "@tscircuit/props"
 
     const pinLabels = {
       pin1: ["pin1"],
       pin2: ["pin2"]
     } as const
 
-    export const B2B_PH_K_S_LF__SN_ = (props: ChipProps<typeof pinLabels>) => {
+    export const B2B_PH_K_S_LF__SN_ = (props: ConnectorProps) => {
       return (
-        <chip
+        <connector
           pinLabels={pinLabels}
           supplierPartNumbers={{
       "jlcpcb": [

@@ -3,6 +3,7 @@ export const wrapTsxWithBoardFor3dSnapshot = (tsx: string): string => {
   const componentLineIndex = lines.findIndex(
     (line) =>
       line.includes("<chip") ||
+      line.includes("<connector") ||
       line.includes("<diode") ||
       line.includes("<led") ||
       line.includes("<inductor") ||

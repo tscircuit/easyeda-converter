@@ -20,7 +20,7 @@ it("should convert C165948 into typescript file", async () => {
   await expect(circuitJson).toMatch3dSnapshot(import.meta.path)
 
   expect(result).toMatchInlineSnapshot(`
-    "import type { ChipProps } from "@tscircuit/props"
+    "import type { ConnectorProps } from "@tscircuit/props"
 
     const pinLabels = {
       pin1: ["EH2"],
@@ -41,9 +41,9 @@ it("should convert C165948 into typescript file", async () => {
       pin16: ["VBUS2","A4B9"]
     } as const
 
-    export const TYPE_C_31_M_12 = (props: ChipProps<typeof pinLabels>) => {
+    export const TYPE_C_31_M_12 = (props: ConnectorProps) => {
       return (
-        <chip
+        <connector
           pinLabels={pinLabels}
           supplierPartNumbers={{
       "jlcpcb": [

@@ -103,7 +103,8 @@ export const generateTypescriptComponent = ({
     .map(([pin, labels]) => `  ${pin}: ${JSON.stringify(labels)}`)
     .join(",\n")
   const inferredPinAttributes =
-    componentType === "chip" && inferPinAttributes
+    (componentType === "chip" || componentType === "connector") &&
+    inferPinAttributes
       ? inferAttributesFromLabels(simplifiedPinLabels)
       : {}
   // Caller-supplied rows replace label inference, including an explicit {}.
@@ -455,12 +456,13 @@ type ImportedCrystalProps = Omit<CrystalProps, "frequency" | "pinVariant">
 
 ${pinAttributesBlock}\
 export const ${componentName} = (props: ImportedCrystalProps) => {
-  const { name = "X1", ...restProps } = props
+  const { name = "X1", loadCapacitance, ...restProps } = props
 
   return (
     <crystal
       name={name}
       frequency=${JSON.stringify(crystalFrequency)}
+      loadCapacitance={loadCapacitance}
       pinVariant=${JSON.stringify(crystalPinVariant)}
       supplierPartNumbers={${JSON.stringify(supplierPartNumbers, null, "  ")}}
       manufacturerPartNumber=${manufacturerPartNumberTsx}
@@ -492,11 +494,13 @@ ${pinAttributesBlock}\
 export const ${componentName} = (props: ConnectorProps) => {
   return (
     <connector
-      pinLabels={pinLabels}
-      supplierPartNumbers={${JSON.stringify(supplierPartNumbers, null, "  ")}}
-      manufacturerPartNumber=${manufacturerPartNumberTsx}
+${useSymbolPortsOnly ? "" : "      pinLabels={pinLabels}\n"}\
 ${pinAttributesProp}\
 ${internallyConnectedPinsProp}\
+${symbolProp}\
+${schPinArrangementProp}\
+      supplierPartNumbers={${JSON.stringify(supplierPartNumbers, null, "  ")}}
+      manufacturerPartNumber=${manufacturerPartNumberTsx}
       footprint={${footprintTsx}}
       ${
         objUrl || stepUrl
